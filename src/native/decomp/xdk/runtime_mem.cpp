@@ -21,9 +21,11 @@ namespace RwpRuntime {
 #if defined(RWP_GUEST)
 using namespace ::rwp;
 
-// guest address -> host pointer (the 0xe0000000 view sits one 4 KB page further, see
-// rex::memory::GuestPtr)
-static inline uint8_t *Host(u32 a) { return g_base + a + (a >= 0xe0000000u ? 0x1000u : 0u); }
+// guest address -> host pointer, exactly as the recompiled code's REX_LOAD/REX_STORE: the
+// 0xe0000000 view sits one 4 KB page further only where the host's allocation granularity is
+// larger than 4 KB (Windows, Apple Silicon). On Linux it does not: a fixed +0x1000 there moved
+// every native copy into physical memory (XMA audio, GPU data) one page off (5C8/skate3recomp#14).
+static inline uint8_t *Host(u32 a) { return g_base + a + REX_PHYS_HOST_OFFSET(a); }
 
 // memcpy's first instruction: std r3, -8(r1)
 inline void MemcpyEntry(PPCContext &c)

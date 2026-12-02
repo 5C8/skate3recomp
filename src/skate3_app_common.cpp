@@ -6,6 +6,8 @@
 #include "skate3_demo_path.h"
 #include "skate3_fov.h"
 #include "skate3_iso_installer.h"
+#include "skate3_mod_menu.h"
+#include "skate3_mod_menu_host.h"
 #include "skate3_native_render.h"
 #include "skate3_native_scene.h"
 #include "skate3_screenshot.h"
@@ -622,6 +624,9 @@ std::optional<rex::PathConfig> Skate3BaseApp::OnFinalizePaths(
     const rex::PathConfig& defaults, std::function<void(rex::PathConfig)> resume) {
   config_path_ = defaults.config_path;
   user_settings_path_ = defaults.user_data_root / std::string(kSettingsFilename);
+  skate3::mod_menu::SetUserDataRoot(defaults.user_data_root);
+  // Mod menu keyboard (chat, text entry) off Windows: the game window's key events.
+  skate3::mod_menu::host::AttachKeyboard(window());
   profiles_path_ = skate3::profiles::StorePath(defaults.user_data_root);
   // Caption/taskbar icon from the embedded MAINICON, before the profile
   // picker opens (no-op in builds without one; see skate3_window_icon.h).

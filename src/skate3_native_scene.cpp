@@ -942,6 +942,17 @@ REXCVAR_DEFINE_BOOL(skate3_native_render_scene_entity_fade, true, "Skate 3",
                     "opaque from their first draw (mid-air spawn pop, early "
                     "distant pop-in).")
     .lifecycle(rex::cvar::Lifecycle::kHotReload);
+REXCVAR_DEFINE_BOOL(skate3_native_render_scene_fade_zprepass, true, "Skate 3",
+                    "Depth pre-pass for mid-fade characters (the skater fading near "
+                    "the camera, NPC fades), like the game's z-prepass: only the "
+                    "nearest surface blends, so the faded skater is one uniform "
+                    "layer instead of showing the board/arms through the body")
+    .lifecycle(rex::cvar::Lifecycle::kHotReload);
+REXCVAR_DEFINE_BOOL(skate3_native_render_scene_fade_diag, false, "Skate 3",
+                    "Log the game's render state (depth/blend/colour mask/shaders) "
+                    "for every draw of a mid-fade character (skater near the camera), "
+                    "to compare the native fade with the game's")
+    .lifecycle(rex::cvar::Lifecycle::kHotReload);
 REXCVAR_DEFINE_BOOL(skate3_native_render_scene_dynamic_items, true, "Skate 3",
                     "Publish dynamic entities (characters, props, cloth)")
     .lifecycle(rex::cvar::Lifecycle::kHotReload);
@@ -2941,6 +2952,48 @@ void ApplyWorldDrawRs(DrawItem& item) {
 
 // Leaf of a shader object's debug path ("baseterrain_defaultPS"), or "" when
 // unreadable. Strips the directory and the ".updb"-style suffix.
+std::string ShaderLeafName(uint8_t* base, uint32_t obj);
+
+namespace {
+std::mutex g_fade_diag_mutex;
+std::unordered_map<uint32_t, float> g_fade_diag_ibs;  // ib -> native fade alpha
+std::atomic<uint32_t> g_fade_diag_lines{0};
+std::atomic<bool> g_fade_diag_any{false};
+}  // namespace
+
+void FadeDiagPublishImpl(const std::vector<std::pair<uint32_t, float>>& ibs) {
+  std::lock_guard<std::mutex> lock(g_fade_diag_mutex);
+  g_fade_diag_ibs.clear();
+  for (const auto& e : ibs) g_fade_diag_ibs[e.first] = e.second;
+  g_fade_diag_any.store(!ibs.empty(), std::memory_order_relaxed);
+}
+
+// One line per game draw of a mid-fade character's index buffer:
+// RB_DEPTHCONTROL z_enable bit 1, z_write bit 2, zfunc bits 4-6 (0 never,
+// 1 less, 2 equal, 3 lequal, 4 greater, 5 notequal, 6 gequal, 7 always);
+// RB_BLENDCONTROL color src 0-4 / op 5-7 / dst 8-12; RB_COLORCONTROL alpha
+// func bits 0-2, alpha test enable bit 3, alpha-to-mask bit 4.
+void FadeDiagDraw(uint8_t* base, uint32_t ib, const DrawRegState& st, uint64_t frame) {
+  if (!g_fade_diag_any.load(std::memory_order_relaxed)) return;
+  float a = -1.0f;
+  {
+    std::lock_guard<std::mutex> lock(g_fade_diag_mutex);
+    const auto it = g_fade_diag_ibs.find(ib);
+    if (it == g_fade_diag_ibs.end()) return;
+    a = it->second;
+  }
+  const uint32_t n = g_fade_diag_lines.fetch_add(1, std::memory_order_relaxed);
+  if (n >= 3000) return;
+  const uint32_t d = st.depth;
+  REXLOG_INFO(
+      "native-scene: FADEDIAG f={} ib={:08X} native_a={:.3f} z_en={} z_wr={} zfunc={} "
+      "depth={:08X} blend={:08X} colorctl={:08X} mask={:X} mode={:08X} ps={} vs={}",
+      frame, ib, a, (d >> 1) & 1u, (d >> 2) & 1u, (d >> 4) & 7u, d, st.blend, st.color_ctl,
+      st.color_mask, st.mode_cntl,
+      ShaderLeafName(base, g_cur_ps_obj.load(std::memory_order_relaxed)),
+      ShaderLeafName(base, g_cur_vs_obj.load(std::memory_order_relaxed)));
+}
+
 std::string ShaderLeafName(uint8_t* base, uint32_t obj) {
   if (obj < 0x10000) {
     return {};
@@ -7876,6 +7929,9 @@ void OnDrawDone(uint8_t* base, uint32_t func, uint32_t r4, uint32_t r5, uint32_t
       if (g_frame_draw_rs.size() < 32768) {
         g_frame_draw_rs[ib_key] = st;
       }
+    }
+    if (draw_rs_valid && REXCVAR_GET(skate3_native_render_scene_fade_diag)) {
+      FadeDiagDraw(base, ib_key, draw_rs_now, g_guest_frame);
     }
   }
   DrawSectMark(3);
@@ -18030,6 +18086,10 @@ void BuildFrameScene(uint8_t* base, const SubmitRecord* records, size_t count) {
 }
 
 // StartRecording / WriteRecording: native/skate3_native_diagnostics.cpp.
+
+void FadeDiagPublish(const std::vector<std::pair<uint32_t, float>>& ibs) {
+  FadeDiagPublishImpl(ibs);
+}
 
 }  // namespace skate3::native_scene
 

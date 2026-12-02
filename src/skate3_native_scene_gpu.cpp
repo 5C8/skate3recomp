@@ -124,6 +124,8 @@ REXCVAR_DECLARE(bool, skate3_native_render_scene_decals);
 REXCVAR_DECLARE(bool, skate3_native_render_scene_dynamic_items);
 REXCVAR_DECLARE(bool, skate3_native_render_scene_dynobj_v2);
 REXCVAR_DECLARE(bool, skate3_native_render_scene_entity_fade);
+REXCVAR_DECLARE(bool, skate3_native_render_scene_fade_zprepass);
+REXCVAR_DECLARE(bool, skate3_native_render_scene_fade_diag);
 REXCVAR_DECLARE(bool, skate3_native_render_scene_fmv_native);
 REXCVAR_DECLARE(bool, skate3_native_render_scene_fmv_yield);
 REXCVAR_DECLARE(bool, skate3_native_render_scene_hdr);
@@ -3370,7 +3372,7 @@ bool EnsureScenePsoFamily(const NativeGuestOutputRenderContext& context) {
        {&g_r.pso, &g_r.pso_cullback, &g_r.pso_cullfront, &g_r.pso_fg_inner, &g_r.pso_fg_outer,
         &g_r.pso_wireframe, &g_r.pso_wire_depth, &g_r.pso_xray_a,
         &g_r.pso_xray_b,
-        &g_r.pso_transparent, &g_r.pso_fade, &g_r.pso_fade_cull[0],
+        &g_r.pso_transparent, &g_r.pso_fade, &g_r.pso_fade_leq, &g_r.pso_fade_cull[0],
         &g_r.pso_fade_cull[1],
         &g_r.pso_hair_a, &g_r.pso_hair_b, &g_r.pso_nodepth,
         &g_r.pso_outline_mask, &g_r.pso_stencil_mark}) {
@@ -3597,6 +3599,17 @@ bool EnsureScenePsoFamily(const NativeGuestOutputRenderContext& context) {
   // over the faded body.
   pso.depth.write_enable = true;
   g_r.pso_fade = device->CreateGraphicsPipeline(pso);
+  {
+    // Colour pass after the fade depth pre-pass: the depth is already there,
+    // so the test must pass on EQUAL (the main state's LESS rejected every
+    // pre-passed pixel and the faded body vanished).
+    const auto func = pso.depth.func;
+    pso.depth.func = nrhi::CompareFunc::kLessEqual;
+    pso.depth.write_enable = false;
+    g_r.pso_fade_leq = device->CreateGraphicsPipeline(pso);
+    pso.depth.write_enable = true;
+    pso.depth.func = func;
+  }
   // Culled variants of the z-write blend for environment.transparent draws
   // that carry a game cull state (see GameCullMode).
   pso.cull = nrhi::CullMode::kFront;
@@ -16098,6 +16111,7 @@ bool RenderScene(const NativeGuestOutputRenderContext& context, void* /*user_dat
   std::vector<const DrawItem*> fg_items;
   std::vector<const DrawItem*> xray_items;
   opaque_items.reserve(scene.items.size());
+  std::vector<std::pair<uint32_t, float>> fade_diag_ibs;
   for (const DrawItem& item : scene.items) {
     const uint32_t index = item_index++;
     if (debug_mode == 1) {
@@ -16218,6 +16232,9 @@ bool RenderScene(const NativeGuestOutputRenderContext& context, void* /*user_dat
                              (char_capture_ok || item.lw_alpha >= 0.0f) &&
                              REXCVAR_GET(skate3_native_render_scene_entity_fade);
     const float fade_a = entity_fade ? CharFadeAlphaDrawn(scene, item) : 1.0f;
+    if (fade_a < 0.999f && REXCVAR_GET(skate3_native_render_scene_fade_diag)) {
+      fade_diag_ibs.emplace_back(item.ib_obj, fade_a);
+    }
     // One-frame fade-blink guard: a mesh that rendered ~opaque last frame
     // cannot legitimately sit at alpha 0 this frame; the game's spawn/
     // distance fades ramp over ~0.5 s. An opaque->0 step means a garbage/
@@ -16391,6 +16408,13 @@ bool RenderScene(const NativeGuestOutputRenderContext& context, void* /*user_dat
     g_occl_pub_ctxs.swap(culled_ctxs);
     g_occl_pub_ms.store(now_ms, std::memory_order_relaxed);
   }
+  if (!photo_mode) {
+    static bool s_fade_diag_was = false;
+    if (!fade_diag_ibs.empty() || s_fade_diag_was) {
+      FadeDiagPublish(fade_diag_ibs);
+      s_fade_diag_was = !fade_diag_ibs.empty();
+    }
+  }
   if (REXCVAR_GET(skate3_native_render_scene_sort_opaque) && debug_mode == 0) {
     std::stable_sort(opaque_items.begin(), opaque_items.end(),
                      [](const auto& a, const auto& b) { return a.first < b.first; });
@@ -16478,6 +16502,33 @@ bool RenderScene(const NativeGuestOutputRenderContext& context, void* /*user_dat
                        }
                        return view_dist2(*a) > view_dist2(*b);
                      });
+    // Mid-fade characters (the skater fading as the camera closes in, LW
+    // NPC spawn fades): the game's z-prepass already holds their depth when
+    // the blended colour pass runs, so with LEQUAL only the NEAREST surface
+    // of the whole entity blends -- one uniform layer over the background.
+    // Drawn piece by piece with z-write we blended every layer that was
+    // drawn before whatever covers it (board through the leg, arms through
+    // the shirt). Lay their depth down first, colour off (pso_wire_depth =
+    // the main state, write mask 0, LEQUAL + z-write).
+    const bool fade_prepass = use_depth && g_r.pso_fade != nullptr &&
+                              g_r.pso_wire_depth != nullptr && g_r.pso_fade_leq != nullptr &&
+                              REXCVAR_GET(skate3_native_render_scene_fade_zprepass);
+    if (fade_prepass) {
+      bool bound = false;
+      for (const DrawItem* item : transparent_items) {
+        if (!char_fade_zwrite(*item)) {
+          break;  // sorted: the z-write fade items lead the list
+        }
+        if (item->char_family == 0) {
+          continue;  // env.transparent wheel cards keep the game's order
+        }
+        if (!bound) {
+          cmd->SetPipeline(g_r.pso_wire_depth);
+          bound = true;
+        }
+        timed_draw(*item);
+      }
+    }
     cmd->SetPipeline(use_depth ? g_r.pso_transparent : g_r.pso_nodepth);
     nrhi::Pipeline* blend_bound = use_depth ? g_r.pso_transparent : g_r.pso_nodepth;
     blend_pass_active = true;
@@ -16488,7 +16539,9 @@ bool RenderScene(const NativeGuestOutputRenderContext& context, void* /*user_dat
         // state (back-to-back sheet pairs z-fight uncull(ed)).
         const int cm = item->env_family == 16 ? GameCullMode(scene, *item) : 0;
         nrhi::Pipeline* const want_f =
-            (cm != 0 && g_r.pso_fade_cull[cm - 1] != nullptr)
+            (fade_prepass && item->char_family != 0)
+                ? g_r.pso_fade_leq
+            : (cm != 0 && g_r.pso_fade_cull[cm - 1] != nullptr)
                 ? g_r.pso_fade_cull[cm - 1]
                 : g_r.pso_fade;
         if (blend_bound != want_f) {

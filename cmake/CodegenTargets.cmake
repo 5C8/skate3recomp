@@ -21,6 +21,9 @@ add_custom_target(generate-skate3
     COMMAND "${CMAKE_COMMAND}"
             "-DSKATE3_SOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}"
             -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/ApplySkate3CodegenPatches.cmake"
+    COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/cmake/ApplySkate3ModMenuPatches.py"
+            "${CMAKE_CURRENT_SOURCE_DIR}"
     WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
     COMMENT "Generating recompiled code for default.xex"
     VERBATIM

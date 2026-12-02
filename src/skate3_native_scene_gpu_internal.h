@@ -517,6 +517,9 @@ struct RendererState {
   // x-ray. With depth writes the nearest surface wins and each pixel blends
   // once, matching the game's main-pass fade.
   nrhi::Pipeline* pso_fade = nullptr;
+  // pso_fade with LESS_EQUAL and no z-write: the colour pass of mid-fade
+  // characters after their depth pre-pass (skate3_native_render_scene_fade_zprepass).
+  nrhi::Pipeline* pso_fade_leq = nullptr;
   // Hair sub-passes: transparent blend state with cull BACK / cull FRONT
   // (the game's cac_hair/defaulthair two-pass draw order).
   nrhi::Pipeline* pso_hair_a = nullptr;

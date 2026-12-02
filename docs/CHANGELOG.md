@@ -1,5 +1,42 @@
 # Release notes
 
+## 1.1.1
+
+New
+
+- **S3Native mod menu:** the PS3 S3Native mod menu, ported. Turn it on under
+  **Settings > Mods > S3Native mod menu** (off by default), then press
+  **DPad Left + Right Stick click** in game. Like on PS3 it appears in the game's
+  own controller dialog. It has Adjustables (ollie/jump height, flip speed, run
+  speed and more), Toggleables (no fall damage, fly mode, walk in air, no peds
+  and traffic, ...), Visual Mods (colours, brightness, field of view, no
+  shadows, clean replays, ...), Animation Mods (trick and animation replacer),
+  San Van teleports, save mods, hotkeys (a debug camera on DPad Right + Right
+  Stick click), Party Play names, saved configs and in-game chat on
+  the community server (**T**). Configs are stored in `<user data>/mod_menu`.
+  Seven PS3 items are left out because their Xbox 360 addresses are not mapped
+  yet: Spin Speed, Double Tricks, Head Shake Multiplier, Arms Height, Broken
+  Skater, Mute Environment and NPC Size. The menu works on Windows and Linux.
+
+Fixes
+
+- **Linux audio crackle, dropouts and crash (#14):** the native memory copy
+  added in 1.1.0 placed every copy into the console's physical memory range one
+  page off on Linux (it used the Windows memory layout). This corrupted the XMA
+  audio buffers: audio crackled, cut out, and the game then crashed in the audio
+  decoder or the skateboard sound code. Windows was not affected.
+- **Skater fading near the camera:** when the camera closes in, the faded
+  skater is drawn as one even layer again, like the game does (a depth
+  pre-pass), instead of showing the board and arms through the body.
+- **Animation job crashes and freezes:** two guards on the game's animation job
+  system. An animation command whose pose buffer lies past its pool is dropped
+  instead of writing through a null pointer (crash) or hanging the job
+  scheduler (freeze), and stale jobs still referenced in a job tree are skipped
+  instead of crashing. Both log what they caught (`skate3_anim_cmd_guard`,
+  `skate3_job_tree_guard`, on by default).
+
+- **SDK revision:** `942046b66c098113fb578422f914b121e721f7c4` ([source](https://github.com/5C8/rexglue-skate3/commit/942046b66c098113fb578422f914b121e721f7c4)), unchanged from 1.1.0, used for both Linux and Windows builds.
+
 ## 1.1.0
 
 Performance (most of it from the sk83_na_m milestone project, ported to retail).

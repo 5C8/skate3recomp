@@ -980,6 +980,7 @@ void SettingsMenu::LoadSettingsFromCvars() {
   zd_debug_features_ = HasCvar("zd_debug") && rex::cvar::Query<bool>("zd_debug");
   mod_skater_proportions_ =
       HasCvar("skate3_mod_skater_proportions") && rex::cvar::Query<bool>("skate3_mod_skater_proportions");
+  mod_menu_ = HasCvar("skate3_mod_menu") && rex::cvar::Query<bool>("skate3_mod_menu");
   device_list_ = GetGraphicsDeviceList();
   graphics_api_index_ = HasGraphicsApiChoice() ? GraphicsApiIndexFromCvar() : 0;
   device_index_ = DeviceIndexFromCvar(device_list_);
@@ -2024,6 +2025,15 @@ void SettingsMenu::BuildRows(std::vector<RowSpec>& rows, int category) {
                  "shorter or longer limbs move with their own proportions. Retail skaters are "
                  "unchanged. Physics and board contact stay the game's.",
                  &mod_skater_proportions_, "skate3_mod_skater_proportions", false);
+        rows.back().checkbox = true;
+      }
+      header("Mod Menu");
+      if (HasCvar("skate3_mod_menu")) {
+        bool_row("S3Native mod menu",
+                 "In game, DPad Left + Right Stick click opens the S3Native mod menu (ported from "
+                 "the PS3 version) in the controller dialog. Off: the chord does nothing and no "
+                 "menu mods are applied.",
+                 &mod_menu_, "skate3_mod_menu", false);
         rows.back().checkbox = true;
       }
       break;

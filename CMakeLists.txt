@@ -11,7 +11,7 @@ if(SKATE3_STATIC_MSVC_RUNTIME)
     set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 endif()
 
-project(skate3 VERSION 1.1.0 LANGUAGES CXX)
+project(skate3 VERSION 1.1.1 LANGUAGES CXX)
 
 # Existing checkouts may still have the retired movie override in generated
 # sources. Repair them before compiling; fresh codegen keeps the original call.
@@ -309,6 +309,12 @@ set(SKATE3_COMMON_SOURCES
     src/skate3_nis_trace.cpp
     src/skate3_traffic_trace.cpp
     src/skate3_job_addevent_fix.cpp  # EA::Jobs lost-release race fix (state 4 = finished)
+    src/skate3_job_tree_guard.cpp  # EA::Jobs stale-job guard (AddTree/AddNotReady crash)
+    src/skate3_anim_cmd_guard.cpp  # ACS pose-buffer index past pool (sqtBlend null output / freeze)
+    src/skate3_mod_menu.cpp  # S3Native mod menu (PS3 port), controller-dialog menu
+    src/skate3_mod_menu_map.cpp  # S3Native PS3 -> 360 address table
+    src/skate3_mod_menu_heap.cpp  # S3Native heap addresses (vault/language/trick records)
+    src/skate3_mod_menu_host.cpp  # mod menu host services (memory regions, keyboard, HTTP) per platform
     src/skate3_shader_disasm.cpp
     src/skate3_title_update_installer.cpp
     src/skate3_user_settings.cpp

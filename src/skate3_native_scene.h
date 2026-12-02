@@ -1186,6 +1186,10 @@ bool LoadingOrFrontendActive();
 // without a validated capture. Defined in skate3_native_scene.cpp; consumed
 // by the render passes.
 float CharFadeAlpha(const DrawItem& item);
+// Fade diagnostic (cvar skate3_native_render_scene_fade_diag): the render
+// thread publishes the index buffers of mid-fade character items; the draw
+// hook then logs the game's own render state for every draw of them.
+void FadeDiagPublish(const std::vector<std::pair<uint32_t, float>>& ibs);
 
 // True when all 8 corners of the item's world-space bbox fall outside one
 // clip plane of `vp` (row-vector view*proj). `margin` scales the tested

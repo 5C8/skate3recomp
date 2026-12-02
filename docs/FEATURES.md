@@ -41,6 +41,9 @@ steps active while the custom renderer presents the menu.
 - **F5**: switch renderer.
 - **F12**: native-renderer developer controls.
 - **F10** (retail build): insert a diagnostic marker in the log.
+- **DPad Left + Right Stick click** (in game, when **Settings > Mods > S3Native
+  mod menu** is on): the S3Native mod menu, ported from PS3. **T** opens its chat
+  on the community server.
 
 Xbox controllers work through XInput. The SDL controller backend supports other
 controllers; change the backend in Controls and restart when requested. Keyboard
